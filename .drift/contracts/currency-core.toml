@@ -1,0 +1,135 @@
+drift = "0.3"
+id = "currency-core"
+intent = "Verify CivilDay Gregorian rules, SHA-256 table loading, half-open Registry lookup, and exact monetary quantization in module currency."
+
+[use]
+profile = "currency-api@1"
+
+[scope]
+surface = "currency"
+writes = ["out"]
+reads = []
+indirect = "none"
+
+[bind]
+code = ["currency.v", "currency_test.v", "currency_laws_test.v"]
+
+[cases.open-table-valid-digest-and-metadata]
+at = ["unit"]
+writes = []
+when.operation = "open_valid_metadata"
+then.ok = true
+then.error_code = ""
+then.int_output = 9
+then.bool_output = true
+then.text_output = "v1:synthetic-core-2026"
+
+[cases.open-table-bitflip-and-bad-digest-rejected]
+at = ["unit"]
+writes = []
+when.operation = "open_digest_errors"
+then.ok = false
+then.error_code = "270003"
+then.category = "corrupt"
+then.text_output = "bitflip=270003|short=270003|long=270003"
+
+[cases.open-table-overlap-and-unknown-coverage-rejected]
+at = ["unit"]
+writes = []
+when.operation = "open_invalid_tables"
+then.ok = false
+then.error_code = "270002"
+then.category = "invalid_input"
+then.text_output = "overlap=270002|after_open=270002|inverted=270002|unknown_from=270002|partial_until=270002"
+
+[cases.open-table-limit-exceeded-rejected]
+at = ["unit"]
+writes = []
+when.operation = "open_limit_errors"
+when.int_arg = 8
+then.ok = false
+then.error_code = "270004"
+then.category = "limit_exceeded"
+then.text_output = "zero_max=270004|exceeded=270004"
+
+[cases.lookup-unknown-valid-currency-rejected]
+at = ["unit"]
+writes = []
+when.operation = "lookup_unknown"
+when.text_arg = "XYZ"
+when.text_secondary = "2026-06-15"
+then.ok = false
+then.error_code = "270006"
+then.category = "not_found"
+
+[cases.lookup-half-open-validity-boundaries]
+at = ["unit"]
+writes = []
+when.operation = "lookup_boundaries"
+when.text_arg = "DEM"
+then.ok = true
+then.error_code = ""
+then.text_output = "before=270007|start=2|last=2|until=270007"
+
+[cases.lookup-uninitialized-and-destroyed-fail-closed]
+at = ["unit"]
+writes = []
+when.operation = "lookup_uninit_destroyed"
+then.ok = true
+then.error_code = ""
+then.text_output = "zero_reg=270005|destroyed=270005|zero_curr=270005|zero_day=270001"
+
+[cases.civil-day-gregorian-leap-rules]
+at = ["unit"]
+writes = []
+when.operation = "civil_day_leap"
+then.ok = true
+then.error_code = ""
+then.text_output = "y2000=ok|y2024=ok|y1900=270001|y2100=270001|y2023=270001|y0=270001"
+
+[cases.quantize-scales-and-split-conservation]
+at = ["unit"]
+writes = ["out"]
+when.operation = "quantize_and_split"
+when.text_arg = "-0.010"
+when.int_arg = 3
+then.ok = true
+then.error_code = ""
+then.bool_output = true
+then.text_output = "jpy=124|eur=-12.34|kwd=1.200|split=-0.01,0.00,0.00"
+
+[cases.quantize-na-minor-units-rejected]
+at = ["unit"]
+writes = []
+when.operation = "quantize_na"
+when.text_arg = "XAU"
+when.text_secondary = "1.2345"
+then.ok = false
+then.error_code = "270008"
+then.category = "unsupported"
+
+[cases.quantize-unset-rounding-and-currency-mismatch-rejected]
+at = ["unit"]
+writes = []
+when.operation = "quantize_policy_errors"
+then.ok = true
+then.error_code = ""
+then.text_output = "unset=270009|mismatch=270010|uninit_view=270005|uninit_money=270005|altered_view=270005"
+
+[cases.quantize-exact-inexact-and-scaleup-overflow]
+at = ["unit"]
+writes = []
+when.operation = "quantize_decimal_errors"
+then.ok = true
+then.error_code = ""
+then.text_output = "inexact=20706|overflow=20704"
+
+[cases.format-into-buffer-atomicity]
+at = ["unit"]
+writes = []
+when.operation = "format_into_atomicity"
+when.text_arg = "2024-02-29"
+then.ok = false
+then.error_code = "270011"
+then.category = "invalid_input"
+then.bool_output = true
