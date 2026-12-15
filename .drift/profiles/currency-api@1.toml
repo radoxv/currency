@@ -1,0 +1,18 @@
+drift = "0.3"
+profile = "currency-api@1"
+
+[schema.when]
+operation = { type = "string" }
+text_arg = { type = "string" }
+text_secondary = { type = "string" }
+int_arg = { type = "int" }
+int_secondary = { type = "int" }
+flag = { type = "bool" }
+
+[schema.then]
+ok = { type = "bool", ptr = "/ok" }
+error_code = { type = "string", ptr = "/error_code" }
+category = { type = "string", ptr = "/category" }
+int_output = { type = "int", ptr = "/int_output" }
+bool_output = { type = "bool", ptr = "/bool_output" }
+text_output = { type = "string", ptr = "/text_output" }
