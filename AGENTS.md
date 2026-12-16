@@ -17,7 +17,7 @@ V 0.5.3 (`currency.v`). Depends strictly on `radoxv/base` (`base.errors`) and
 - **Error code range:** keep all local error codes inside `270000..271999` (`currency` root `270000..270099`).
 - **Fail-closed semantics:** verify 32-byte SHA-256 digests in constant time before parsing; reject unknown/partial historical dates, overlaps, `.unset` rounding, and `N.A.` minor-unit quantization (never default `N.A.` to scale `0`).
 - **Manual-memory safety (`-gc none`):** `Registry` releases heap buffers via idempotent `destroy()`; `EntryView` and `Registry.edition()` are borrowed views valid only while `Registry` lives; release `IError` via `errors.destroy_error(err)`; set `V_C_ERROR_BUG_REPORT_DISABLED=1`.
-- **Honest evidence & human ownership:** never weaken checks/oracles, fabricate receipts, or run `drift approve` / edit trust roots or workflows without explicit owner approval.
+- **Honest evidence & human ownership:** verify completion and release claims against explicit evidence ([Assertide](https://github.com/rad-ox/assertide)); never weaken checks/oracles, fabricate receipts, or run `drift approve` / edit trust roots or workflows without explicit owner approval.
 - **PR hygiene:** update `CHANGELOG.md` under `## [Unreleased]` for code/build/contract PRs (or apply `skip-changelog`).
 
 ## Verification commands

@@ -16,6 +16,7 @@ import codecs
 from dataclasses import dataclass
 import csv
 import hashlib
+import hmac
 import io
 import json
 from pathlib import Path
@@ -282,9 +283,9 @@ def parse_six_xml_file(
         cname = strip_ns(container.tag)
         if cname == 'CcyTbl':
             seen_tables += 1
-            if active_valid_from and use_published_as_valid_from:
+            if active_valid_from is not None and use_published_as_valid_from:
                 raise TableError('specify either --active-valid-from or --use-published-as-valid-from, not both')
-            if active_valid_from:
+            if active_valid_from is not None:
                 vf_a1 = parse_civil_day(active_valid_from, '--active-valid-from')
             elif use_published_as_valid_from:
                 if not published_attr:
@@ -363,7 +364,7 @@ def verify_compiled_table(path: Path, expected_sha256: str) -> dict[str, object]
         raise TableError('expected SHA-256 must be 64 lowercase hexadecimal characters')
     raw = path.read_bytes()
     actual = hashlib.sha256(raw).hexdigest()
-    if actual != expected:
+    if not hmac.compare_digest(actual, expected):
         raise TableError(f'SHA-256 mismatch: expected {expected}, actual {actual}')
     if b'\r' in raw:
         raise TableError('CRLF forbidden in CURRTBL v1')

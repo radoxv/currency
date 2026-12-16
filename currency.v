@@ -283,7 +283,7 @@ pub fn (d CivilDay) format_into(mut buf []u8) !int {
 
 // EntryView is a non-owning read-only view of a verified currency registry entry.
 // Valid only while the owning Registry remains alive and undestroyed (no destroy() method).
-// Zero value EntryView{} and struct-updated copies with altered policy fields fail closed in quantize().
+// Zero value EntryView{} and struct-updated copies with altered policy or metadata fields fail closed in quantize().
 pub struct EntryView {
 	valid                bool
 	verified_curr_key    u32
@@ -292,6 +292,8 @@ pub struct EntryView {
 	verified_has_until   bool
 	verified_has_minor   bool
 	verified_minor_units u8
+	verified_prov_ptr    &u8 = unsafe { nil }
+	verified_prov_len    int
 pub:
 	currency        decimal.Currency
 	valid_from      CivilDay
@@ -321,11 +323,21 @@ pub fn (e EntryView) is_valid() bool {
 			|| e.valid_from.compare(e.valid_until) >= 0 {
 			return false
 		}
+	} else if e.valid_until.is_valid() || e.verified_until_key != 0 {
+		return false
 	}
 	if e.has_minor_units != e.verified_has_minor || e.minor_units != e.verified_minor_units {
 		return false
 	}
-	if e.has_minor_units && e.minor_units > decimal.max_decimal_scale {
+	if e.has_minor_units {
+		if e.minor_units > decimal.max_decimal_scale {
+			return false
+		}
+	} else if e.minor_units != 0 {
+		return false
+	}
+	if e.verified_prov_ptr == unsafe { nil } || e.verified_prov_len <= 0
+		|| e.provenance.len != e.verified_prov_len || e.provenance.str != e.verified_prov_ptr {
 		return false
 	}
 	return true
@@ -456,7 +468,7 @@ struct ParsedCount {
 }
 
 fn parse_entry_count(data []u8, off int, length int, max_entries int) ParsedCount {
-	if length <= 0 || off < 0 || off > data.len - length {
+	if max_entries < 0 || length <= 0 || off < 0 || off > data.len - length {
 		return ParsedCount{}
 	}
 	if length > 1 && data[off] == `0` {
@@ -826,6 +838,7 @@ pub fn (r &Registry) table_format_version() u16 {
 }
 
 fn (r &Registry) view_for(entry TableEntry) EntryView {
+	prov_ptr := unsafe { &u8(r.state.raw.data) + entry.prov_off }
 	return EntryView{
 		valid:                true
 		verified_curr_key:    entry.curr_key
@@ -834,13 +847,15 @@ fn (r &Registry) view_for(entry TableEntry) EntryView {
 		verified_has_until:   entry.has_valid_until
 		verified_has_minor:   entry.has_minor_units
 		verified_minor_units: entry.minor_units
+		verified_prov_ptr:    prov_ptr
+		verified_prov_len:    entry.prov_len
 		currency:             entry.currency
 		valid_from:           entry.valid_from
 		valid_until:          entry.valid_until
 		has_valid_until:      entry.has_valid_until
 		has_minor_units:      entry.has_minor_units
 		minor_units:          entry.minor_units
-		provenance:           unsafe { tos(&u8(r.state.raw.data) + entry.prov_off, entry.prov_len) }
+		provenance:           unsafe { tos(prov_ptr, entry.prov_len) }
 	}
 }
 

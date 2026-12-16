@@ -171,6 +171,29 @@ class CompileCurrencyTableTests(unittest.TestCase):
             self.assertEqual(rc, 1)
             self.assertIn('--active-valid-from', err)
 
+            # Empty --active-valid-from alone fails closed with a date syntax error.
+            rc, _, err = self.run_cli([
+                '--input', str(xml_path),
+                '--edition', 'syn-a1',
+                '--output', str(out_path),
+                '--active-valid-from', '',
+                '--provenance', 'synthetic:a1:2026',
+            ])
+            self.assertEqual(rc, 1)
+            self.assertIn('expected YYYY-MM-DD', err)
+
+            # Empty --active-valid-from paired with --use-published-as-valid-from fails closed.
+            rc, _, err = self.run_cli([
+                '--input', str(xml_path),
+                '--edition', 'syn-a1',
+                '--output', str(out_path),
+                '--active-valid-from', '',
+                '--use-published-as-valid-from',
+                '--provenance', 'synthetic:a1:2026',
+            ])
+            self.assertEqual(rc, 1)
+            self.assertIn('not both', err)
+
             # Explicit --use-published-as-valid-from succeeds and deduplicates EUR.
             rc, out, err = self.run_cli([
                 '--input', str(xml_path),

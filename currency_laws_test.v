@@ -553,3 +553,225 @@ fn test_law_single_bit_flip_avalanche_rejected() {
 	mut ok_reg := open_table(raw, dig, 16) or { panic('restored table failed') }
 	ok_reg.destroy()
 }
+
+struct RoundingCase {
+	input     string
+	half_even i64
+	half_up   i64
+	half_down i64
+	floor     i64
+	ceiling   i64
+	trunc     i64
+}
+
+fn test_law_quantize_all_rounding_modes_midpoints_and_overflow_bounds() {
+	table := 'CURRTBL 1\nedition law-bounds\nentries 3\nEUR 1999-01-01 - 2 syn:eur\nJPY 1953-01-01 - 0 syn:jpy\nKWD 1961-04-01 - 3 syn:kwd\n'
+	mut raw := []u8{len: table.len, cap: table.len}
+	defer {
+		unsafe { raw.free() }
+	}
+	for i in 0 .. table.len {
+		raw[i] = table[i]
+	}
+	d := kbytes.sha256(raw)
+	mut dig := []u8{len: digest_len, cap: digest_len}
+	defer {
+		unsafe { dig.free() }
+	}
+	for i in 0 .. digest_len {
+		dig[i] = d[i]
+	}
+	mut reg := open_table(raw, dig, 16) or { panic('open') }
+	defer {
+		reg.destroy()
+	}
+
+	day := new_civil_day(2026, 6, 15) or { panic('day') }
+	eur := decimal.new_currency('EUR') or { panic('eur') }
+	jpy := decimal.new_currency('JPY') or { panic('jpy') }
+	kwd := decimal.new_currency('KWD') or { panic('kwd') }
+	e_eur := reg.lookup(eur, day) or { panic('e_eur') }
+	e_jpy := reg.lookup(jpy, day) or { panic('e_jpy') }
+	e_kwd := reg.lookup(kwd, day) or { panic('e_kwd') }
+
+	// All 7 rounding modes on positive/negative exact midpoints and sub/super-half fractions (scale 2).
+	eur_cases := [
+		RoundingCase{'0.005', 0, 1, 0, 0, 1, 0},
+		RoundingCase{'-0.005', 0, -1, 0, -1, 0, 0},
+		RoundingCase{'0.015', 2, 2, 1, 1, 2, 1},
+		RoundingCase{'-0.015', -2, -2, -1, -2, -1, -1},
+		RoundingCase{'0.025', 2, 3, 2, 2, 3, 2},
+		RoundingCase{'-0.025', -2, -3, -2, -3, -2, -2},
+		RoundingCase{'0.0001', 0, 0, 0, 0, 1, 0},
+		RoundingCase{'-0.0001', 0, 0, 0, -1, 0, 0},
+		RoundingCase{'0.0049', 0, 0, 0, 0, 1, 0},
+		RoundingCase{'-0.0049', 0, 0, 0, -1, 0, 0},
+		RoundingCase{'0.0051', 1, 1, 1, 0, 1, 0},
+		RoundingCase{'-0.0051', -1, -1, -1, -1, 0, 0},
+	]!
+	for tc in eur_cases {
+		m := decimal.new_money(decimal.parse(tc.input) or { panic('parse') }, eur) or {
+			panic('money')
+		}
+		assert (quantize(m, e_eur, .half_even) or { panic('he') }).amount().mantissa() == tc.half_even
+		assert (quantize(m, e_eur, .half_up) or { panic('hu') }).amount().mantissa() == tc.half_up
+		assert (quantize(m, e_eur, .half_down) or { panic('hd') }).amount().mantissa() == tc.half_down
+		assert (quantize(m, e_eur, .floor) or { panic('fl') }).amount().mantissa() == tc.floor
+		assert (quantize(m, e_eur, .ceiling) or { panic('ce') }).amount().mantissa() == tc.ceiling
+		assert (quantize(m, e_eur, .trunc) or { panic('tr') }).amount().mantissa() == tc.trunc
+		if _ := quantize(m, e_eur, .exact) {
+			assert false
+		} else {
+			assert errors.code_of(err) == decimal.err_inexact
+			errors.destroy_error(err)
+		}
+	}
+
+	// Scale 18 -> scale 0 exact midpoints (JPY) across all 7 modes.
+	jpy_cases := [
+		RoundingCase{'0.500000000000000000', 0, 1, 0, 0, 1, 0},
+		RoundingCase{'-0.500000000000000000', 0, -1, 0, -1, 0, 0},
+		RoundingCase{'1.500000000000000000', 2, 2, 1, 1, 2, 1},
+		RoundingCase{'-1.500000000000000000', -2, -2, -1, -2, -1, -1},
+	]!
+	for tc in jpy_cases {
+		m := decimal.new_money(decimal.parse(tc.input) or { panic('parse18') }, jpy) or {
+			panic('m18')
+		}
+		assert (quantize(m, e_jpy, .half_even) or { panic('he') }).amount().mantissa() == tc.half_even
+		assert (quantize(m, e_jpy, .half_up) or { panic('hu') }).amount().mantissa() == tc.half_up
+		assert (quantize(m, e_jpy, .half_down) or { panic('hd') }).amount().mantissa() == tc.half_down
+		assert (quantize(m, e_jpy, .floor) or { panic('fl') }).amount().mantissa() == tc.floor
+		assert (quantize(m, e_jpy, .ceiling) or { panic('ce') }).amount().mantissa() == tc.ceiling
+		assert (quantize(m, e_jpy, .trunc) or { panic('tr') }).amount().mantissa() == tc.trunc
+		if _ := quantize(m, e_jpy, .exact) {
+			assert false
+		} else {
+			assert errors.code_of(err) == decimal.err_inexact
+			errors.destroy_error(err)
+		}
+	}
+
+	// Exact zero scale-down and scale-up under .exact.
+	z_down := quantize(decimal.new_money(decimal.parse('0.00000') or { panic('z') }, eur) or {
+		panic('z')
+	}, e_eur, .exact) or { panic('z_down') }
+	assert z_down.amount().mantissa() == 0 && z_down.amount().scale() == 2
+	z_up := quantize(decimal.new_money(decimal.from_i64(0), kwd) or { panic('z') }, e_kwd,
+		.exact) or { panic('z_up') }
+	assert z_up.amount().mantissa() == 0 && z_up.amount().scale() == 3
+
+	// Exact i64 scale-up boundary for EUR (scale 0 -> scale 2): +/-92233720368547758 succeed; +/-92233720368547759 overflow.
+	max_s0_jpy := quantize(decimal.new_money(decimal.from_i64(max_i64), jpy) or { panic('u') },
+		e_jpy, .exact) or { panic('max jpy') }
+	assert max_s0_jpy.amount().mantissa() == max_i64 && max_s0_jpy.amount().scale() == 0
+
+	lim_ok_pos := quantize(decimal.new_money(decimal.from_i64(i64(92233720368547758)), eur) or {
+		panic('u')
+	}, e_eur, .exact) or { panic('lim pos') }
+	assert lim_ok_pos.amount().mantissa() == i64(9223372036854775800)
+	lim_ok_neg := quantize(decimal.new_money(decimal.from_i64(i64(-92233720368547758)), eur) or {
+		panic('u')
+	}, e_eur, .exact) or { panic('lim neg') }
+	assert lim_ok_neg.amount().mantissa() == i64(-9223372036854775800)
+
+	overflow_vals := [i64(92233720368547759), i64(-92233720368547759)]!
+	for ov in overflow_vals {
+		if _ := quantize(decimal.new_money(decimal.from_i64(ov), eur) or { panic('u') }, e_eur,
+			.half_even)
+		{
+			assert false
+		} else {
+			assert errors.code_of(err) == decimal.err_overflow
+			errors.destroy_error(err)
+		}
+	}
+
+	// min_i64 at scale 3 (-9223372036854775.808) rounded to EUR scale 2 across all 7 modes.
+	min_s3 := decimal.new_money(decimal.from_scaled_i64(min_i64, 3) or { panic('u') }, eur) or {
+		panic('u')
+	}
+	assert (quantize(min_s3, e_eur, .trunc) or { panic('u') }).amount().mantissa() == i64(-922337203685477580)
+	assert (quantize(min_s3, e_eur, .ceiling) or { panic('u') }).amount().mantissa() == i64(-922337203685477580)
+	assert (quantize(min_s3, e_eur, .floor) or { panic('u') }).amount().mantissa() == i64(-922337203685477581)
+	assert (quantize(min_s3, e_eur, .half_even) or { panic('u') }).amount().mantissa() == i64(-922337203685477581)
+	assert (quantize(min_s3, e_eur, .half_up) or { panic('u') }).amount().mantissa() == i64(-922337203685477581)
+	assert (quantize(min_s3, e_eur, .half_down) or { panic('u') }).amount().mantissa() == i64(-922337203685477581)
+	if _ := quantize(min_s3, e_eur, .exact) {
+		assert false
+	} else {
+		assert errors.code_of(err) == decimal.err_inexact
+		errors.destroy_error(err)
+	}
+
+	// min_i64 and max_i64 at scale 18 rounded to JPY scale 0 without signed UB.
+	min_s18 := decimal.new_money(decimal.from_scaled_i64(min_i64, 18) or { panic('u') }, jpy) or {
+		panic('u')
+	}
+	assert (quantize(min_s18, e_jpy, .floor) or { panic('u') }).amount().mantissa() == -10
+	assert (quantize(min_s18, e_jpy, .ceiling) or { panic('u') }).amount().mantissa() == -9
+	assert (quantize(min_s18, e_jpy, .trunc) or { panic('u') }).amount().mantissa() == -9
+	assert (quantize(min_s18, e_jpy, .half_even) or { panic('u') }).amount().mantissa() == -9
+	max_s18 := decimal.new_money(decimal.from_scaled_i64(max_i64, 18) or { panic('u') }, jpy) or {
+		panic('u')
+	}
+	assert (quantize(max_s18, e_jpy, .ceiling) or { panic('u') }).amount().mantissa() == 10
+	assert (quantize(max_s18, e_jpy, .floor) or { panic('u') }).amount().mantissa() == 9
+	assert (quantize(max_s18, e_jpy, .trunc) or { panic('u') }).amount().mantissa() == 9
+
+	// Division by zero on split_equal_into (0 parts) fails closed with decimal.err_division_by_zero.
+	mut zero_parts := []decimal.Money{}
+	if _ := lim_ok_pos.split_equal_into(mut zero_parts) {
+		assert false
+	} else {
+		assert errors.code_of(err) == decimal.err_division_by_zero
+		errors.destroy_error(err)
+	}
+
+	// Extreme min_i64 and max_i64 quantized splits conserve exact totals without overflow/UB.
+	extreme_totals := [min_i64, max_i64]!
+	ctx2 := decimal.new_context(2, .exact) or { panic('u') }
+	for extreme in extreme_totals {
+		ext_eur_s2 := quantize(decimal.new_money(decimal.from_scaled_i64(extreme, 2) or {
+			panic('u')
+		}, eur) or { panic('u') }, e_eur, .exact) or { panic('u') }
+		for n in 1 .. 4 {
+			mut parts := []decimal.Money{len: n}
+			ext_eur_s2.split_equal_into(mut parts) or { panic('split extreme') }
+			mut acc := decimal.new_money(decimal.from_scaled_i64(0, 2) or { panic('u') }, eur) or {
+				panic('u')
+			}
+			for i in 0 .. n {
+				acc = acc.add(parts[i], ctx2) or { panic('add extreme') }
+			}
+			assert acc.amount().mantissa() == extreme && acc.amount().scale() == 2
+			unsafe { parts.free() }
+		}
+	}
+
+	// Multi-currency ledger isolation: cross-currency quantize and Money.add/sub fail closed.
+	q_eur := quantize(decimal.new_money(decimal.parse('100.005') or { panic('u') }, eur) or {
+		panic('u')
+	}, e_eur, .half_even) or { panic('u') }
+	q_jpy := quantize(decimal.new_money(decimal.parse('1000.5') or { panic('u') }, jpy) or {
+		panic('u')
+	}, e_jpy, .half_even) or { panic('u') }
+	if _ := quantize(q_eur, e_jpy, .half_even) {
+		assert false
+	} else {
+		assert errors.code_of(err) == err_currency_mismatch
+		errors.destroy_error(err)
+	}
+	if _ := q_eur.add(q_jpy, ctx2) {
+		assert false
+	} else {
+		assert errors.code_of(err) == decimal.err_currency_mismatch
+		errors.destroy_error(err)
+	}
+	if _ := q_eur.sub(q_jpy, ctx2) {
+		assert false
+	} else {
+		assert errors.code_of(err) == decimal.err_currency_mismatch
+		errors.destroy_error(err)
+	}
+}
