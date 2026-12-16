@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+- Hardened `EntryView.is_valid()` to detect struct-update tampering of `valid_until` on open-ended entries (`has_valid_until == false`) and `provenance` metadata (in addition to currency, validity bounds, and minor-unit fields), ensuring all tampered views fail closed with `err_uninitialized`.
+- Added defensive `max_entries < 0` guard in `parse_entry_count`.
+- Fixed `tools/compile_currency_table.py` to treat an explicit empty `--active-valid-from ""` as provided (failing closed instead of silently falling back to `--use-published-as-valid-from`) and switched `--verify` digest comparison to `hmac.compare_digest`.
+
+### Changed
+- Added `-fno-lto` alongside `-ffp-contract=off` on the `Makefile` `bench` target (`v -prod`), avoiding cross-TU LTO overhead on V's monolithic C output and clearing advisory `build-prod-lto-perf`.
+- Added the `Assertide` evidence link to `AGENTS.md`.
+- Expanded regression and mathematical law tests for all 7 `EntryView` public-field tamper paths (including same-length and cloned `provenance` and external consumer `ext-probe` coverage), all 7 rounding modes on negative amounts and exact midpoints, `min_i64`/`max_i64` overflow and split-conservation boundaries, division-by-zero rejection, multi-currency mismatch isolation, and `CivilDay`/`open_table` edge cases.
+
 ## 0.1.0
 
 ### Added

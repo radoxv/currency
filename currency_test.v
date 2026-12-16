@@ -55,11 +55,14 @@ fn test_civil_day_gregorian_leap_and_bounds() {
 	assert !is_leap_year(1900)
 	assert !is_leap_year(2100)
 	assert !is_leap_year(2023)
+	assert is_leap_year(min_i32)
+	assert days_in_month(min_i32, 2) == 29
 
 	assert days_in_month(2000, 2) == 29
 	assert days_in_month(1900, 2) == 28
 	assert days_in_month(2026, 0) == 0
 	assert days_in_month(2026, 13) == 0
+	assert days_in_month(2026, 255) == 0
 
 	d_min := new_civil_day(1, 1, 1) or { panic('unexpected') }
 	assert d_min.is_valid() && d_min.year() == 1 && d_min.month() == 1 && d_min.day() == 1
@@ -147,6 +150,29 @@ fn test_civil_day_gregorian_leap_and_bounds() {
 		assert errors.code_of(err) == err_invalid_day
 		errors.destroy_error(err)
 	}
+	// Invalid CivilDay precedence over small buffer, leaving sentinel bytes untouched.
+	mut tiny_buf := []u8{len: 4}
+	defer {
+		unsafe { tiny_buf.free() }
+	}
+	for i in 0 .. tiny_buf.len {
+		tiny_buf[i] = `Q`
+	}
+	if _ := zero.format_into(mut tiny_buf) {
+		assert false
+	} else {
+		assert errors.code_of(err) == err_invalid_day
+		errors.destroy_error(err)
+	}
+	for i in 0 .. tiny_buf.len {
+		assert tiny_buf[i] == `Q`
+	}
+	// Extreme valid dates 0001-01-01 and 9999-12-31 format with exact leading zeros.
+	assert (d_min.format_into(mut buf) or { panic('u') }) == 10
+	assert unsafe { tos(&u8(buf.data), 10) } == '0001-01-01'
+	assert (d_max.format_into(mut buf) or { panic('u') }) == 10
+	assert unsafe { tos(&u8(buf.data), 10) } == '9999-12-31'
+
 	if _ := d_min.prev_day() {
 		assert false
 	} else {
@@ -160,7 +186,7 @@ fn test_civil_day_gregorian_leap_and_bounds() {
 		errors.destroy_error(err)
 	}
 
-	invalid_years := [i32(0), -1, -400, 10000]!
+	invalid_years := [min_i32, i32(0), -1, -400, 10000, max_i32]!
 	for y in invalid_years {
 		if _ := new_civil_day(y, 1, 1) {
 			assert false
@@ -408,6 +434,13 @@ fn test_open_table_rejects_malformed_overlaps_and_unknown_coverage() {
 		'CURRTBL 1\nedition e\nentries 2\nEUR 2000-01-01 2010-01-01 2 p\nEUR 2009-12-31 2020-01-01 2 p\n',
 		'CURRTBL 1\nedition e\nentries 2\nEUR 2000-01-01 - 2 p\nEUR 2010-01-01 - 2 p\n',
 		'CURRTBL 1\nedition e\nentries 2\nEUR 2010-01-01 2020-01-01 2 p\nEUR 2000-01-01 2005-01-01 2 p\n',
+		'CURRTBL 1\nedition e\nentries 0',
+		'CURRTBL 1\nedition e\nentries 0\n\n',
+		'CURRTBL 1\nedition e\nentries -1\n',
+		'CURRTBL 1\nedition e\nentries +1\nEUR 1999-01-01 - 2 p\n',
+		'CURRTBL 1\nedition e\nentries 1\nEUR 1999-01-01 - 2 p',
+		'CURRTBL 1\nedition e\x00x\nentries 0\n',
+		'CURRTBL 1\nedition e\nentries 1\nEUR 1999-01-01 - 2 p\x00q\n',
 	]!
 	for t in bad_tables {
 		if _ := open_synthetic_table(t, 16) {
@@ -418,6 +451,13 @@ fn test_open_table_rejects_malformed_overlaps_and_unknown_coverage() {
 			errors.destroy_error(err)
 		}
 	}
+
+	// Direct negative max_entries guard on internal parse_entry_count helper.
+	mut cnt_sample := to_owned_bytes('1')
+	defer {
+		unsafe { cnt_sample.free() }
+	}
+	assert !parse_entry_count(cnt_sample, 0, 1, -1).ok
 
 	// Direct span-validation guard on internal split_five_space_fields helper.
 	mut sample_line := to_owned_bytes('EUR 1999-01-01 - 2 p')
@@ -837,4 +877,118 @@ fn test_lsan_lifecycle_idempotent_destroy_and_error_paths() {
 			errors.destroy_error(err)
 		}
 	}
+}
+
+fn test_entry_view_tamper_resistance_all_public_fields() {
+	mut reg := open_synthetic_table(synthetic_core_table(), 16) or { panic('open failed') }
+	defer {
+		reg.destroy()
+	}
+	day := new_civil_day(2026, 6, 15) or { panic('u') }
+	other_day := new_civil_day(2020, 1, 1) or { panic('u') }
+	dem_day := new_civil_day(1999, 6, 15) or { panic('u') }
+	eur := decimal.new_currency('EUR') or { panic('u') }
+	usd := decimal.new_currency('USD') or { panic('u') }
+	dem := decimal.new_currency('DEM') or { panic('u') }
+
+	e_eur := reg.lookup(eur, day) or { panic('u') }
+	e_dem := reg.lookup(dem, dem_day) or { panic('u') }
+	m_eur := decimal.new_money(decimal.parse('10.005') or { panic('u') }, eur) or { panic('u') }
+	m_dem := decimal.new_money(decimal.parse('10.005') or { panic('u') }, dem) or { panic('u') }
+
+	// Tampering valid_until on an open-ended entry must fail closed.
+	altered_open_until := EntryView{
+		...e_eur
+		valid_until: other_day
+	}
+	assert !altered_open_until.is_valid()
+	assert !altered_open_until.is_open_ended()
+	assert !altered_open_until.contains_day(day)
+	if _ := quantize(m_eur, altered_open_until, .half_even) {
+		assert false
+	} else {
+		assert errors.code_of(err) == err_uninitialized
+		errors.destroy_error(err)
+	}
+
+	// Tampering provenance (same-length spoof, byte-identical clone, different length, or empty) must fail closed.
+	assert e_eur.provenance.len == 20
+	altered_same_len_prov := EntryView{
+		...e_eur
+		provenance: 'synthetic:usd-active'
+	}
+	assert altered_same_len_prov.provenance.len == e_eur.provenance.len
+	assert !altered_same_len_prov.is_valid()
+	if _ := quantize(m_eur, altered_same_len_prov, .half_even) {
+		assert false
+	} else {
+		assert errors.code_of(err) == err_uninitialized
+		errors.destroy_error(err)
+	}
+	mut cloned_prov := e_eur.provenance.clone()
+	defer {
+		unsafe { cloned_prov.free() }
+	}
+	altered_cloned_prov := EntryView{
+		...e_eur
+		provenance: cloned_prov
+	}
+	assert altered_cloned_prov.provenance == e_eur.provenance
+	assert !altered_cloned_prov.is_valid()
+	if _ := quantize(m_eur, altered_cloned_prov, .half_even) {
+		assert false
+	} else {
+		assert errors.code_of(err) == err_uninitialized
+		errors.destroy_error(err)
+	}
+	altered_prov := EntryView{
+		...e_eur
+		provenance: 'forged:provenance'
+	}
+	assert !altered_prov.is_valid()
+	if _ := quantize(m_eur, altered_prov, .half_even) {
+		assert false
+	} else {
+		assert errors.code_of(err) == err_uninitialized
+		errors.destroy_error(err)
+	}
+	altered_empty_prov := EntryView{
+		...e_eur
+		provenance: ''
+	}
+	assert !altered_empty_prov.is_valid()
+	if _ := quantize(m_eur, altered_empty_prov, .half_even) {
+		assert false
+	} else {
+		assert errors.code_of(err) == err_uninitialized
+		errors.destroy_error(err)
+	}
+
+	// Tampering currency, valid_from, valid_until (bounded), or has_valid_until must fail closed.
+	altered_curr := EntryView{
+		...e_eur
+		currency: usd
+	}
+	assert !altered_curr.is_valid()
+	altered_from := EntryView{
+		...e_eur
+		valid_from: other_day
+	}
+	assert !altered_from.is_valid()
+	altered_bounded_until := EntryView{
+		...e_dem
+		valid_until: other_day
+	}
+	assert !altered_bounded_until.is_valid()
+	if _ := quantize(m_dem, altered_bounded_until, .half_even) {
+		assert false
+	} else {
+		assert errors.code_of(err) == err_uninitialized
+		errors.destroy_error(err)
+	}
+	altered_has_until := EntryView{
+		...e_dem
+		has_valid_until: false
+	}
+	assert !altered_has_until.is_valid()
 }

@@ -60,9 +60,12 @@ non-zero dropped fractional digits.
   covers zero-value/destroyed handles and altered `EntryView` copies.
 - **`EntryView` tamper resistance:** `EntryView` retains private `verified_*`
   fields stamped exclusively by `Registry.lookup`. Even if external V code
-  uses struct-update syntax (`EntryView{ ...view, has_minor_units: true }`),
-  `is_valid()` detects the divergence in `O(1)` and `quantize()` fails closed
-  with `err_uninitialized`.
+  uses struct-update syntax to alter any public policy or metadata field
+  (`currency`, `valid_from`, `valid_until` including on open-ended entries,
+  `has_valid_until`, `has_minor_units`, `minor_units`, or `provenance`, which
+  is identity-checked by pointer and length against the owning `Registry`
+  buffer), `is_valid()` detects the divergence in `O(1)` and `quantize()`
+  fails closed with `err_uninitialized`.
 - **`open_table` allocation safety:** `open_table` copies `data` into private
   owned storage before hashing (so verified bytes equal parsed/stored bytes)
   and rejects declared `entries` exceeding `(body_bytes / 21)` before
