@@ -47,7 +47,7 @@ fn synthetic_core_table() string {
 }
 
 fn test_civil_day_gregorian_leap_and_bounds() {
-	assert version == '0.1.0'
+	assert version == '0.1.1'
 	assert is_leap_year(2000)
 	assert is_leap_year(2024)
 	assert is_leap_year(1600)
