@@ -8,7 +8,7 @@ import kernels.bytes as kbytes
 import kernels.decimal
 
 // version is the semantic release version of module currency (matches v.mod).
-pub const version = '0.1.0'
+pub const version = '0.1.1'
 
 // table_format_v1 is the canonical text table format version supported by open_table.
 pub const table_format_v1 = u16(1)
