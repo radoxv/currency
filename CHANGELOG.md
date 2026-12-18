@@ -5,6 +5,10 @@ All notable changes to `radoxv/currency` are documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+- **CI & Concurrency (`currency_test.v`, `Makefile`, `.github/workflows/ci.yml`, `docs/testing.md`, `README.md`):** add multi-threaded `spawn` ThreadSanitizer tests under `-gc none`, add `make tsan` and `make check-ci`, and enable `run_tsan: true` in CI.
+
 ## 0.1.1
 ### Fixed
 - Hardened `EntryView.is_valid()` to detect struct-update tampering of `valid_until` on open-ended entries (`has_valid_until == false`) and `provenance` metadata (in addition to currency, validity bounds, and minor-unit fields), ensuring all tampered views fail closed with `err_uninitialized`.

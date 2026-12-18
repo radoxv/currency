@@ -992,3 +992,107 @@ fn test_entry_view_tamper_resistance_all_public_fields() {
 	}
 	assert !altered_has_until.is_valid()
 }
+
+struct CurrencyTsanArg {
+mut:
+	reg_ptr   voidptr = unsafe { nil }
+	worker_id int
+	ok        bool
+}
+
+fn currency_tsan_worker(raw voidptr) bool {
+	mut arg := unsafe { &CurrencyTsanArg(raw) }
+	reg := unsafe { &Registry(arg.reg_ptr) }
+	eur := decimal.new_currency('EUR') or {
+		errors.destroy_error(err)
+		return false
+	}
+	jpy := decimal.new_currency('JPY') or {
+		errors.destroy_error(err)
+		return false
+	}
+	day := new_civil_day(2026, 6, 15) or {
+		errors.destroy_error(err)
+		return false
+	}
+	amt := decimal.parse('123.455') or {
+		errors.destroy_error(err)
+		return false
+	}
+	m_eur := decimal.new_money(amt, eur) or {
+		errors.destroy_error(err)
+		return false
+	}
+	m_jpy := decimal.new_money(amt, jpy) or {
+		errors.destroy_error(err)
+		return false
+	}
+	for i := 0; i < 64; i++ {
+		e_eur := reg.lookup(eur, day) or {
+			errors.destroy_error(err)
+			return false
+		}
+		q_eur := quantize(m_eur, e_eur, .half_even) or {
+			errors.destroy_error(err)
+			return false
+		}
+		if q_eur.amount().mantissa() != 12346 || q_eur.amount().scale() != 2 {
+			return false
+		}
+		e_jpy := reg.lookup(jpy, day) or {
+			errors.destroy_error(err)
+			return false
+		}
+		q_jpy := quantize(m_jpy, e_jpy, .half_even) or {
+			errors.destroy_error(err)
+			return false
+		}
+		if q_jpy.amount().mantissa() != 123 || q_jpy.amount().scale() != 0 {
+			return false
+		}
+	}
+	arg.ok = true
+	return true
+}
+
+fn test_concurrent_registry_lookup_and_quantize_tsan() {
+	mut reg := &Registry{}
+	unsafe {
+		*reg = open_synthetic_table(synthetic_core_table(), 16) or {
+			free(reg)
+			errors.destroy_error(err)
+			assert false
+			return
+		}
+	}
+	defer {
+		reg.destroy()
+		unsafe { free(reg) }
+	}
+	worker_count := 4
+	mut args := []CurrencyTsanArg{len: worker_count, cap: worker_count}
+	defer {
+		unsafe { args.free() }
+	}
+	for i := 0; i < worker_count; i++ {
+		args[i] = CurrencyTsanArg{
+			reg_ptr:   voidptr(reg)
+			worker_id: i
+		}
+	}
+	mut threads := []thread bool{cap: worker_count}
+	for i := 0; i < worker_count; i++ {
+		threads << spawn currency_tsan_worker(voidptr(unsafe { &args[i] }))
+	}
+	mut results := threads.wait()
+	defer {
+		unsafe {
+			threads.free()
+			results.free()
+		}
+	}
+	assert results.len == worker_count
+	for i := 0; i < worker_count; i++ {
+		assert results[i] && args[i].ok
+	}
+}
