@@ -151,6 +151,8 @@ make vet               # reject any v vet diagnostic
 make test              # run unit/law test suites + examples (GC default)
 make test-tools        # run offline Python table compiler unit tests (synthetic fixtures)
 make lsan              # run suites + examples under -gc none + ASan/LSan/UBSan
+make tsan              # run concurrent suites under -gc none + GCC ThreadSanitizer
+make check-ci          # full local verification gate + ThreadSanitizer
 make lint              # run vlint against vlint.toml
 make bench             # 500-entry O(log N) binary search vs linear scan benchmark
 make drift-check       # validate .drift/ config, profile, and contract
