@@ -107,8 +107,9 @@ fn main() {
 }
 ```
 
-Runnable example verified with `0` leaks under `-gc none` (`make lsan`):
+Runnable examples verified with `0` leaks under `-gc none` (`make lsan`):
 - [`examples/basic/main.v`](examples/basic/main.v) — verified table loading, lookup across scales `0`/`2`/`3`/`NA`, quantization, and exact split conservation.
+- [`examples/multi_era/main.v`](examples/multi_era/main.v) — updating a synthetic currency table across two editions with two half-open validity eras `[valid_from, valid_until)` and a fail-closed retirement gap for the same currency code.
 
 ## Modules
 
