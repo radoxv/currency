@@ -16,7 +16,7 @@ FMT_TARGETS := $(wildcard *.v) examples
 VMOD_ROOT := $(CURDIR)/.build/vmodules
 VMODULES_PATH := $(VMOD_ROOT):$(shell dirname '$(CURDIR)'):$(HOME)/.vmodules
 
-.PHONY: vmod-shim test test-tools fmt vet lsan tsan check-ci lint check-imports check-docs ext-probe bench drift-check drift-gate bridge-provenance check package clean
+.PHONY: vmod-shim test test-tools coverage fmt vet lsan tsan check-ci lint check-imports check-docs ext-probe bench drift-check drift-gate bridge-provenance check package clean
 
 vmod-shim:
 	@mkdir -p '$(VMOD_ROOT)'
@@ -24,6 +24,14 @@ vmod-shim:
 
 test: vmod-shim
 	V='$(V)' VMODULES='$(VMODULES_PATH)' python3 tools/test.py
+
+coverage: vmod-shim
+	rm -rf -- .build/cover
+	mkdir -p .build/cover
+	VMODULES='$(VMODULES_PATH)' '$(V)' -coverage .build/cover test $(wildcard *_test.v)
+	'$(V)' cover --json .build/cover/report.json .build/cover
+	@path=$$(realpath -e -- currency.v); \
+	python3 tools/check_v_coverage.py .build/cover/report.json --fail-under 90 --expect "$$path"
 
 test-tools:
 	python3 -m unittest tools/test_compile_currency_table.py
