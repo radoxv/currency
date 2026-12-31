@@ -46,16 +46,23 @@ fn run_demo() ! {
 		eur_entry, .half_even)!
 	q_kwd := currency.quantize(decimal.new_money(decimal.parse('1.2')!, kwd)!, kwd_entry,
 		.exact)!
-	assert q_jpy.amount().mantissa() == 100 && q_jpy.amount().scale() == 0
-	assert q_kwd.amount().mantissa() == 1200 && q_kwd.amount().scale() == 3
+	if q_jpy.amount().mantissa() != 100 || q_jpy.amount().scale() != 0 {
+		return error('expected JPY quantization to produce 100 with scale 0')
+	}
+	if q_kwd.amount().mantissa() != 1200 || q_kwd.amount().scale() != 3 {
+		return error('expected KWD quantization to produce 1.200 with scale 3')
+	}
 
 	// N.A. entries fail closed with err_minor_units_not_applicable.
 	xau_money := decimal.new_money(decimal.parse('1.50')!, xau)!
 	if _ := currency.quantize(xau_money, xau_entry, .half_even) {
 		return error('expected N.A. currency quantization to fail')
 	} else {
-		assert errors.code_of(err) == currency.err_minor_units_not_applicable
+		code := errors.code_of(err)
 		errors.destroy_error(err)
+		if code != currency.err_minor_units_not_applicable {
+			return error('expected N.A. quantization to return err_minor_units_not_applicable')
+		}
 	}
 
 	mut parts := []decimal.Money{len: 3}
@@ -69,11 +76,19 @@ fn run_demo() ! {
 		unsafe { buf.free() }
 	}
 	n := quantized.format_into(mut buf)!
-	assert n == 9
-	assert reg.edition() == 'synthetic-demo-2026'
-	assert reg.entry_count() == 4
-	assert parts[0].amount().mantissa() + parts[1].amount().mantissa() +
-		parts[2].amount().mantissa() == quantized.amount().mantissa()
+	if n != 9 {
+		return error('expected formatted EUR amount to occupy 9 bytes')
+	}
+	if reg.edition() != 'synthetic-demo-2026' {
+		return error('unexpected demo table edition')
+	}
+	if reg.entry_count() != 4 {
+		return error('expected four demo table entries')
+	}
+	if parts[0].amount().mantissa() + parts[1].amount().mantissa() +
+		parts[2].amount().mantissa() != quantized.amount().mantissa() {
+		return error('expected the split to preserve the quantized mantissa')
+	}
 }
 
 fn main() {

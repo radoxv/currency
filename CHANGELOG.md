@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- **Examples:** keep the basic and multi-era demo checks active in `-prod` builds and report failures through the existing error cleanup path.
+- **Tooling:** adopt the complete 96-rule `gc-none-v053` lint configuration, pin DRIFT 0.19.0, and update the reusable CI and release workflows to v1.0.11.
 - **Examples (`examples/multi_era/main.v`, `README.md`):** add runnable `-gc none` LSan-verified example showing table edition updates across two validity eras `[from, until)` and a fail-closed gap under the same currency code.
 - **Tooling (`vlint.toml`):** enable `vlint 0.3.6` rules `mem-spawn-stack-addr-leak = "error"` (`vlang/v#35004`) and `mem-uninit-voidptr-hazard = "warn"` (76/76 rules).
 - **CI & Concurrency (`currency_test.v`, `Makefile`, `.github/workflows/ci.yml`, `docs/testing.md`, `README.md`):** add multi-threaded `spawn` ThreadSanitizer tests under `-gc none`, add `make tsan` and `make check-ci`, and enable `run_tsan: true` in CI.
