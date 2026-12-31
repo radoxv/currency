@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+- Add a fail-closed Linux CI gate requiring 90% line coverage in `currency.v`.
+
 ## 0.1.2
 
 - **Examples:** keep the basic and multi-era demo checks active in `-prod` builds and report failures through the existing error cleanup path.
