@@ -38,10 +38,14 @@ fn run_multi_era_demo() ! {
 	era2_day := currency.new_civil_day(2006, 1, 1)!
 
 	e1_old := reg1.lookup(syn, era1_day)!
-	assert e1_old.minor_units == 2 && e1_old.provenance == 'synthetic:syn-era1'
+	if e1_old.minor_units != 2 || e1_old.provenance != 'synthetic:syn-era1' {
+		return error('unexpected era 1 metadata in edition 1')
+	}
 	q1 := currency.quantize(decimal.new_money(decimal.parse('19.995')!, syn)!, e1_old,
 		.half_even)!
-	assert q1.amount().mantissa() == 2000 && q1.amount().scale() == 2
+	if q1.amount().mantissa() != 2000 || q1.amount().scale() != 2 {
+		return error('expected era 1 quantization to produce 20.00 with scale 2')
+	}
 
 	// Edition 2: closes era 1 at [2000-01-01, 2005-01-01), leaves a 1-year retirement gap,
 	// and re-introduces the SAME code SYN at [2006-01-01, open) with 0 minor units.
@@ -50,28 +54,41 @@ fn run_multi_era_demo() ! {
 	defer {
 		reg2.destroy()
 	}
-	assert reg2.edition() == 'synthetic-2026-ed2'
-	assert reg2.entry_count() == 2
+	if reg2.edition() != 'synthetic-2026-ed2' {
+		return error('unexpected edition 2 table identifier')
+	}
+	if reg2.entry_count() != 2 {
+		return error('expected two entries in edition 2')
+	}
 
 	// Era 1 remains valid on its last day 2004-12-31.
 	e2_era1 := reg2.lookup(syn, era1_day)!
-	assert e2_era1.minor_units == 2 && !e2_era1.is_open_ended()
+	if e2_era1.minor_units != 2 || e2_era1.is_open_ended() {
+		return error('expected a closed era 1 interval with two minor units')
+	}
 
 	// Date inside the [2005-01-01, 2006-01-01) gap fails closed with err_outside_validity.
 	if _ := reg2.lookup(syn, gap_day) {
 		return error('expected gap day lookup to fail closed')
 	} else {
-		assert errors.code_of(err) == currency.err_outside_validity
+		code := errors.code_of(err)
 		errors.destroy_error(err)
+		if code != currency.err_outside_validity {
+			return error('expected gap day lookup to return err_outside_validity')
+		}
 	}
 
 	// Era 2 starts on 2006-01-01 with 0 minor units under the same currency code.
 	e2_era2 := reg2.lookup(syn, era2_day)!
-	assert e2_era2.minor_units == 0 && e2_era2.is_open_ended()
-		&& e2_era2.provenance == 'synthetic:syn-era2'
+	if e2_era2.minor_units != 0 || !e2_era2.is_open_ended()
+		|| e2_era2.provenance != 'synthetic:syn-era2' {
+		return error('unexpected era 2 metadata in edition 2')
+	}
 	q2 := currency.quantize(decimal.new_money(decimal.parse('19.995')!, syn)!, e2_era2,
 		.half_even)!
-	assert q2.amount().mantissa() == 20 && q2.amount().scale() == 0
+	if q2.amount().mantissa() != 20 || q2.amount().scale() != 0 {
+		return error('expected era 2 quantization to produce 20 with scale 0')
+	}
 }
 
 fn main() {
